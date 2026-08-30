@@ -1,0 +1,79 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Tenant {
+  id               String              @id @default(uuid())
+  name             String
+  email            String              @unique
+  stripeCustomerId String?             @unique
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  subscription     Subscription?
+  usageEvents      UsageEvent[]
+  idempotentRequests IdempotentRequest[]
+}
+
+model Plan {
+  id           String         @id @default(uuid())
+  name         String         @unique // "Free", "Pro"
+  apiCallLimit Int            // API calls monthly limit
+  tokenLimit   Int            // AI tokens monthly limit
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                   String   @id @default(uuid())
+  tenantId             String   @unique
+  tenant               Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planId               String
+  plan                 Plan     @relation(fields: [planId], references: [id])
+  stripeSubscriptionId String?  @unique
+  status               String   // "active", "trialing", "past_due", "canceled", "unpaid"
+  currentPeriodStart   DateTime
+  currentPeriodEnd     DateTime
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model UsageEvent {
+  id                String   @id @default(uuid())
+  tenantId          String
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  type              String   // "API_CALL", "AI_TOKENS"
+  quantity          Int      // Total tokens or 1 for API_CALL
+  inputTokens       Int      @default(0)
+  cachedInputTokens Int      @default(0)
+  outputTokens      Int      @default(0)
+  reasoningTokens   Int      @default(0)
+  costInPicodollars BigInt
+  timestamp         DateTime
+  idempotencyKey    String?  @unique
+  createdAt         DateTime @default(now())
+
+  @@index([tenantId, timestamp])
+  @@index([tenantId, type, timestamp])
+}
+
+model IdempotentRequest {
+  idempotencyKey String   @id
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  status         String   // "PENDING", "COMPLETED", "FAILED"
+  responseStatus Int?
+  responseBody   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model ProcessedStripeEvent {
+  id        String   @id // stripe event ID (evt_...)
+  createdAt DateTime @default(now())
+}

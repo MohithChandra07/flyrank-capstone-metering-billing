@@ -1,0 +1,4 @@
+run: npm run start
+seed: npm run seed
+test: npm run test:integration
+base_url: http://localhost:3000
